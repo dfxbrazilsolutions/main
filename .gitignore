@@ -1,0 +1,6 @@
+# arquivos locais que não devem ir para o GitHub
+*.zip
+*.txt
+*_Backup.html
+Thumbs.db
+.DS_Store
