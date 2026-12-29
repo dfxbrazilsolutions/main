@@ -82,8 +82,18 @@
   const status = document.getElementById('contact-status');
   const submit = document.getElementById('contact-submit');
   if (form) {
+    // Envio "tradicional": abre a página do Formspree (com verificação anti-robô, se ativada)
+    const envioTradicional = () => {
+      status.className = 'form__status';
+      status.textContent = 'Redirecionando para concluir o envio…';
+      HTMLFormElement.prototype.submit.call(form);
+    };
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      // Aberto direto do disco (file://), o envio em segundo plano é bloqueado pelo navegador
+      if (location.protocol === 'file:') return envioTradicional();
+
       status.className = 'form__status';
       status.textContent = 'Enviando…';
       submit.disabled = true;
@@ -93,13 +103,25 @@
           body: new FormData(form),
           headers: { Accept: 'application/json' },
         });
-        if (!res.ok) throw new Error();
-        form.reset();
-        status.classList.add('is-ok');
-        status.textContent = 'Mensagem enviada. Obrigada pelo contato!';
-      } catch {
-        status.classList.add('is-error');
-        status.textContent = 'Não foi possível enviar agora. Tente novamente ou escreva para dfxbrazilsolutions@gmail.com.';
+        if (res.ok) {
+          form.reset();
+          status.classList.add('is-ok');
+          status.textContent = 'Mensagem enviada. Obrigada pelo contato!';
+          return;
+        }
+        // Erro de preenchimento (ex.: e-mail inválido): mostra o motivo
+        const data = await res.json().catch(() => ({}));
+        console.warn('Formspree recusou o envio em segundo plano:', res.status, data);
+        if (res.status === 422 && data.errors && data.errors.some((er) => er.field)) {
+          status.classList.add('is-error');
+          status.textContent = data.errors.map((er) => er.message).join(' ');
+          return;
+        }
+        // Qualquer outro motivo (ex.: reCAPTCHA ativo no Formspree): usa o envio tradicional
+        envioTradicional();
+      } catch (err) {
+        console.warn('Falha no envio em segundo plano, usando envio tradicional:', err);
+        envioTradicional();
       } finally {
         submit.disabled = false;
       }
